@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: auth-exporter
+  namespace: testjim-monitoring
+  labels:
+    app: auth-exporter
+spec:
+  selector:
+    matchLabels:
+      app: auth-exporter
+  template:
+    metadata:
+      labels:
+        app: auth-exporter
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9102"
+    spec:
+      tolerations:
+        - effect: NoSchedule
+          operator: Exists
+      containers:
+        - name: auth-exporter
+          image: prom/node-exporter:v1.7.0
+          args:
+            - --collector.textfile.directory=/metrics
+            - --collector.disable-defaults
+            - --collector.textfile
+            - --web.listen-address=:9102
+          ports:
+            - containerPort: 9102
+              name: metrics
+          resources:
+            requests:
+              cpu: 30m
+              memory: 32Mi
+            limits:
+              cpu: 60m
+              memory: 64Mi
+          volumeMounts:
+            - name: metrics-dir
+              mountPath: /metrics
+
+        - name: auth-parser
+          image: busybox:1.36
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                LOGINS=$(grep -c "Accepted" /host-logs/auth.log 2>/dev/null || echo 0)
+                FAILURES=$(grep -c "Failed" /host-logs/auth.log 2>/dev/null || echo 0)
+                LOGOUTS=$(grep -c "Disconnected\|session closed" /host-logs/auth.log 2>/dev/null || echo 0)
+                cat > /metrics/auth.prom << METRICS
+              # HELP ssh_successful_logins_total Successful SSH logins
+              # TYPE ssh_successful_logins_total counter
+              ssh_successful_logins_total $LOGINS
+              # HELP ssh_failed_logins_total Failed SSH login attempts
+              # TYPE ssh_failed_logins_total counter
+              ssh_failed_logins_total $FAILURES
+              # HELP ssh_logouts_total SSH session logouts
+              # TYPE ssh_logouts_total counter
+              ssh_logouts_total $LOGOUTS
+              METRICS
+                sleep 30
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 30m
+              memory: 32Mi
+          volumeMounts:
+            - name: auth-logs
+              mountPath: /host-logs/auth.log
+              readOnly: true
+            - name: metrics-dir
+              mountPath: /metrics
+
+      volumes:
+        - name: auth-logs
+          hostPath:
+            path: /var/log/auth.log
+            type: FileOrCreate
+        - name: metrics-dir
+          emptyDir: {}

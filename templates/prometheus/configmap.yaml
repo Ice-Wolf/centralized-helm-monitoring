@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alert-rules
+  namespace: testjim-monitoring
+data:
+  alerts.yaml: |
+    groups:
+
+      - name: resource.rules
+        interval: 30s
+        rules:
+
+          - alert: HighCPUUsage
+            expr: 100 - (avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100) > 85
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                High CPU on {{ "{{" }} $labels.instance {{ "}}" }} 
+              description: >-
+                CPU usage is {{ "{{" }} $value | printf "%.1f" {{ "}}" }}%
+
+          - alert: CriticalCPUUsage
+            expr: 100 - (avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100) > 95
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                Critical CPU on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+          - alert: HighMemoryUsage
+            expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                High memory on {{ "{{" }} $labels.instance {{ "}}" }} 
+              description: >-
+                Memory usage is {{ "{{" }} $value | printf "%.1f" {{ "}}" }}%
+
+          - alert: CriticalMemoryUsage
+            expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 95
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                Critical memory on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+          - alert: LowDiskSpace
+            expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 15
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                Low disk space on {{ "{{" }} $labels.instance {{ "}}" }} 
+              description: >-
+                Only {{ "{{" }} $value | printf "%.1f" {{ "}}" }}% disk remaining
+
+          - alert: CriticalDiskSpace
+            expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 5
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                Critical disk on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+      - name: auth.rules
+        interval: 30s
+        rules:
+
+          - alert: SSHBruteForce
+            expr: increase(ssh_failed_logins_total[5m]) > 10
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                SSH brute force on {{ "{{" }} $labels.instance {{ "}}" }} 
+              description: >-
+                {{ "{{" }} $value {{ "}}"}} failed SSH attempts in 5 minutes
+
+          - alert: RootSSHLogin
+            expr: increase(auth_login_total{user="root",method="ssh"}[1m]) > 0
+            for: 0s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                Root SSH login detected on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+          - alert: OffHoursLogin
+            expr: (hour() < 6 or hour() > 22) and increase(auth_login_total[5m]) > 0
+            for: 30s
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                Off-hours login on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+          - alert: MultipleLogouts
+            expr: increase(ssh_logouts_total[5m]) > 5
+            for: 30s
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                Multiple session logouts on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+      - name: syslog.rules
+        interval: 1m
+        rules:
+
+          - alert: SyslogErrorSpike
+            expr: increase(syslog_messages_total{level="error"}[5m]) > 50
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: >-
+                Syslog error spike on {{ "{{" }} $labels.instance {{ "}}" }} 
+
+          - alert: KernelPanic
+            expr: increase(syslog_kernel_panic_total[1m]) > 0
+            for: 0s
+            labels:
+              severity: critical
+            annotations:
+              summary: >-
+                Kernel panic on {{ "{{" }} $labels.instance {{ "}}" }} 
